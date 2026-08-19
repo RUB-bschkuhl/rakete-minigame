@@ -1,0 +1,797 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Testflug 07 — Rakete</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🚀</text></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;800;900&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#04070c; --ink:#e8f0f2; --dim:#7f93a0;
+    --amber:#ffb347; --amber2:#ff7a2f; --cyan:#5fd8e8; --red:#ff4d3d;
+  }
+  *{margin:0;box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    overflow:hidden; background:var(--bg); color:var(--ink);
+    font-family:'Space Mono',monospace;
+  }
+  /* schichtender Weltraum-Hintergrund unter dem Canvas */
+  body::before{
+    content:""; position:fixed; inset:0; z-index:0;
+    background:
+      radial-gradient(60% 80% at 78% 15%, rgba(255,122,47,.10), transparent 60%),
+      radial-gradient(55% 70% at 12% 78%, rgba(60,170,190,.13), transparent 65%),
+      radial-gradient(95% 95% at 50% 50%, #071019 0%, #04070c 72%);
+  }
+  /* Vignette + feine Scanlines */
+  body::after{
+    content:""; position:fixed; inset:0; z-index:3; pointer-events:none;
+    background:
+      repeating-linear-gradient(0deg, rgba(255,255,255,.022) 0 1px, transparent 1px 3px),
+      radial-gradient(120% 120% at 50% 50%, transparent 55%, rgba(0,0,0,.5) 100%);
+  }
+  canvas{position:fixed; inset:0; z-index:1; display:block}
+
+  /* ---------- HUD ---------- */
+  .hud{position:fixed; inset:0; z-index:4; pointer-events:none;
+    padding:22px 26px; display:flex; flex-direction:column; justify-content:space-between}
+  .row{display:flex; justify-content:space-between; align-items:flex-start; gap:16px}
+  .row.bottom{align-items:flex-end}
+
+  .tag{font-size:11px; letter-spacing:.35em; color:var(--cyan); text-transform:uppercase}
+  .tag::after{content:"▮"; margin-left:6px; color:var(--amber); animation:blink 1.1s steps(1) infinite}
+  h1{font-family:Orbitron; font-weight:900; font-size:clamp(20px,3.2vw,34px);
+     letter-spacing:.06em; margin-top:4px}
+  h1 span{color:var(--amber)}
+
+  .status{display:flex; gap:9px; align-items:center; margin-top:8px;
+    font-size:11px; letter-spacing:.2em; color:var(--dim); text-transform:uppercase}
+  .dot{width:8px;height:8px;border-radius:50%; background:#57e07a;
+    box-shadow:0 0 10px #57e07a; animation:blink 1.6s infinite}
+  .status.ready .dot{background:var(--cyan); box-shadow:0 0 10px var(--cyan)}
+  .status.warn  .dot{background:var(--amber);box-shadow:0 0 10px var(--amber)}
+  .status.warn  {color:var(--amber)}
+  .status.crit  .dot{background:var(--red); box-shadow:0 0 12px var(--red); animation:blink .45s infinite}
+  .status.crit  {color:var(--red)}
+  @keyframes blink{0%,100%{opacity:1}50%{opacity:.2}}
+
+  .timer{text-align:right}
+  .timer .lbl{font-size:10px; letter-spacing:.32em; color:var(--dim); text-transform:uppercase}
+  .timer .val{font-family:Orbitron; font-weight:900; font-variant-numeric:tabular-nums;
+    font-size:clamp(28px,4.5vw,52px); color:var(--cyan);
+    text-shadow:0 0 18px rgba(95,216,232,.35)}
+  .timer.warn .val{color:var(--amber); text-shadow:0 0 18px rgba(255,179,71,.5)}
+  .timer.crit .val{color:var(--red); text-shadow:0 0 22px rgba(255,77,61,.65);
+    animation:jitter .28s infinite}
+  .mini{margin-top:8px; font-size:11px; letter-spacing:.14em; color:var(--dim)}
+  @keyframes jitter{0%,100%{transform:translate(0,0)}25%{transform:translate(1px,-1px)}
+    50%{transform:translate(-1px,1px)}75%{transform:translate(1px,1px)}}
+
+  .keys{display:flex; gap:16px; flex-wrap:wrap; font-size:11px;
+    letter-spacing:.1em; color:var(--dim)}
+  kbd{border:1px solid #2c3e4a; border-bottom-width:3px; padding:2px 7px;
+    border-radius:4px; color:var(--ink); background:rgba(255,255,255,.03);
+    font-family:inherit; font-size:10px}
+
+  .head{display:flex; align-items:center; gap:10px; font-size:13px;
+    letter-spacing:.2em; color:var(--dim)}
+  .head #headArrow{display:inline-block; color:var(--amber); font-size:18px;
+    transition:transform .08s linear; text-shadow:0 0 10px rgba(255,179,71,.6)}
+
+  .btns{display:flex; gap:10px; pointer-events:auto}
+  button{
+    pointer-events:auto; cursor:pointer; font-family:inherit; font-weight:700;
+    font-size:12px; letter-spacing:.18em; text-transform:uppercase;
+    color:var(--amber); background:rgba(255,179,71,.06);
+    border:1px solid rgba(255,179,71,.55); padding:11px 18px;
+    clip-path:polygon(10px 0,100% 0,100% calc(100% - 10px),calc(100% - 10px) 100%,0 100%,0 10px);
+    transition:background .18s,color .18s,transform .12s,box-shadow .18s;
+  }
+  button:hover{background:var(--amber); color:#140b02; transform:translateY(-2px);
+    box-shadow:0 8px 24px rgba(255,179,71,.35)}
+  button:active{transform:translateY(0)}
+  button.off{color:var(--dim); border-color:#2c3e4a; background:rgba(255,255,255,.03)}
+  button.off:hover{background:var(--dim); color:#0a0f14; box-shadow:none}
+
+  /* ---------- Panels ---------- */
+  .panel{position:fixed; inset:0; z-index:5; display:flex; align-items:center;
+    justify-content:center; background:rgba(3,6,10,.62);
+    transition:opacity .45s, visibility .45s}
+  .panel.hidden{opacity:0; visibility:hidden}
+  .card{
+    width:min(540px, calc(100vw - 36px));
+    background:linear-gradient(180deg,#0c1620,#081018);
+    border:1px solid #24404e;
+    clip-path:polygon(18px 0,100% 0,100% calc(100% - 18px),calc(100% - 18px) 100%,0 100%,0 18px);
+    padding:34px 36px 30px; box-shadow:0 30px 80px rgba(0,0,0,.6);
+    animation:rise .5s cubic-bezier(.2,1.4,.3,1);
+  }
+  @keyframes rise{from{transform:translateY(26px) scale(.96); opacity:0}}
+  .card h2{font-family:Orbitron; font-weight:900; letter-spacing:.04em;
+    font-size:clamp(30px,6vw,44px); margin:10px 0 8px}
+  .card h2 em{font-style:normal; color:var(--amber)}
+  .card p{color:var(--dim); font-size:13px; line-height:1.75}
+  .keys2{margin:20px 0 24px; display:grid; gap:10px; font-size:12px; color:var(--dim)}
+  .row-key{display:flex; align-items:center; gap:10px}
+  .foot-hint{margin-top:12px; font-size:10px; letter-spacing:.25em;
+    color:var(--dim); text-transform:uppercase; opacity:.7}
+
+  .boom-title{
+    font-size:clamp(46px,9vw,84px); color:var(--amber);
+    text-shadow:4px 4px 0 #e0503a, -2px -2px 0 rgba(255,255,255,.12),
+      0 0 44px rgba(255,122,47,.55);
+    animation:pop .55s cubic-bezier(.2,2,.4,1);
+  }
+  @keyframes pop{0%{transform:scale(.35) rotate(-8deg); opacity:0}
+    100%{transform:scale(1) rotate(-2deg); opacity:1}}
+  .cause{color:var(--amber); font-weight:700}
+  .stats{margin:20px 0 26px; border-top:1px dashed #24404e; padding-top:16px;
+    display:grid; grid-template-columns:1fr 1fr; gap:14px 24px}
+  .stats b{display:block; font-family:Orbitron; font-weight:800;
+    font-size:21px; letter-spacing:.05em; margin-bottom:3px}
+  .stats span{color:var(--dim); letter-spacing:.18em; font-size:9px; text-transform:uppercase}
+
+  /* ---------- Touch-Steuerung ---------- */
+  .touch{position:fixed; left:0; right:0; bottom:0; z-index:6; display:none;
+    justify-content:space-between; align-items:flex-end;
+    padding:0 20px calc(20px + env(safe-area-inset-bottom))}
+  .touch .grp{display:flex; gap:14px}
+  .touch button{
+    width:64px; height:64px; border-radius:50%; clip-path:none;
+    font-size:22px; letter-spacing:0; padding:0;
+    background:rgba(255,179,71,.10); border:2px solid rgba(255,179,71,.6);
+    touch-action:none; user-select:none; -webkit-user-select:none;
+  }
+  .touch .boost{width:88px; height:88px; font-size:11px; letter-spacing:.16em}
+  .touch button:active{background:var(--amber); color:#140b02}
+  @media (pointer:coarse){
+    .touch{display:flex}
+    .keys{display:none}
+  }
+  @media (max-width:640px){
+    .keys{display:none}
+    .hud{padding:16px 16px}
+    .card{padding:28px 24px}
+  }
+</style>
+</head>
+<body>
+
+<canvas id="space"></canvas>
+
+<div class="hud">
+  <div class="row">
+    <div class="mission">
+      <div class="tag">Bodenstation · Kanal 7</div>
+      <h1>TESTFLUG <span>07</span></h1>
+      <div class="status ready" id="statusBox">
+        <span class="dot"></span><span id="statusTxt">Bereit zum Zünden</span>
+      </div>
+    </div>
+    <div class="timer" id="timerBox">
+      <div class="lbl">Selbstzerstörung</div>
+      <div class="val" id="timerVal">T-30.0</div>
+      <div class="mini" id="mini">SPD 000 m/s · STRECKE 0.0 km</div>
+    </div>
+  </div>
+  <div class="row bottom">
+    <div class="keys">
+      <span><kbd>←</kbd><kbd>→</kbd> drehen</span>
+      <span><kbd>↑</kbd> / <kbd>Leertaste</kbd> brennen</span>
+      <span><kbd>R</kbd> neu</span>
+    </div>
+    <div class="head"><span id="headArrow">➤</span><span id="headDeg">000°</span></div>
+    <div class="btns">
+      <button id="soundBtn">Ton an</button>
+      <button id="resetBtn">Neustart</button>
+    </div>
+  </div>
+</div>
+
+<div class="touch">
+  <div class="grp">
+    <button data-k="left">◀</button>
+    <button data-k="right">▶</button>
+  </div>
+  <button data-k="thrust" class="boost">▲ BRENNT</button>
+</div>
+
+<div class="panel" id="introPanel">
+  <div class="card">
+    <div class="tag">Freigabe erteilt</div>
+    <h2>TESTFLUG <em>07</em></h2>
+    <p>Die Rakete hat einen defekten Fusionskern — sie explodiert, garantiert.
+       Steuere sie so lange du kannst und fliege den Asteroiden aus dem Weg.</p>
+    <div class="keys2">
+      <div class="row-key"><kbd>←</kbd><kbd>→</kbd><span>drehen</span></div>
+      <div class="row-key"><kbd>↑</kbd><kbd>Leertaste</kbd><span>Triebwerk brennen</span></div>
+      <div class="row-key"><kbd>R</kbd><span>neustarten</span></div>
+    </div>
+    <button id="launchBtn">Zündung starten</button>
+    <div class="foot-hint">…oder einfach eine Taste drücken</div>
+  </div>
+</div>
+
+<div class="panel hidden" id="boomPanel">
+  <div class="card">
+    <div class="tag">Unfallbericht · automatisch</div>
+    <h2 class="boom-title">KABOOM</h2>
+    <p class="cause" id="cause">Ursache: —</p>
+    <div class="stats">
+      <div><b id="sTime">–</b><span>Flugzeit</span></div>
+      <div><b id="sSpeed">–</b><span>Top-Speed</span></div>
+      <div><b id="sDist">–</b><span>Strecke</span></div>
+      <div><b>100%</b><span>Zerstörungsgrad</span></div>
+    </div>
+    <button id="againBtn">Nochmal zünden · R</button>
+  </div>
+</div>
+
+<script>
+(() => {
+  // ---------- Setup ----------
+  const cv = document.getElementById('space');
+  const ctx = cv.getContext('2d');
+  let W=0, H=0;
+  function resize(){
+    const dpr = Math.min(devicePixelRatio||1, 2);
+    W = innerWidth; H = innerHeight;
+    cv.width = W*dpr; cv.height = H*dpr;
+    ctx.setTransform(dpr,0,0,dpr,0,0);
+  }
+  addEventListener('resize', resize); resize();
+
+  const $ = id => document.getElementById(id);
+  const timerBox=$('timerBox'), timerVal=$('timerVal'), statusBox=$('statusBox'),
+        statusTxt=$('statusTxt'), miniEl=$('mini'), headArrow=$('headArrow'),
+        headDeg=$('headDeg'), introPanel=$('introPanel'), boomPanel=$('boomPanel'),
+        causeEl=$('cause'), sTime=$('sTime'), sSpeed=$('sSpeed'), sDist=$('sDist');
+
+  // ---------- Zustand ----------
+  const COUNT = 30;
+  const keys = {left:0, right:0, thrust:0};
+  let phase='ready';                 // ready | fly | boom
+  const rocket = {x:0, y:0, vx:0, vy:0, a:-Math.PI/2};
+  const cam = {x:0, y:0};
+  let time=0, flyTime=0, maxSpeed=0, distance=0, countdown=COUNT;
+  let particles=[], sparks=[], smoke=[], debris=[], waves=[];
+  let flash=0, shake=0, shakeX=0, shakeY=0, boomT=0, boomShown=false, lastBeep=99;
+  let causeText='', freezeStr='T-30.0';
+  const astMap = new Map();
+
+  function h2(x,y){
+    let n = Math.imul(x,374761393) + Math.imul(y,668265263) | 0;
+    n = Math.imul(n ^ (n>>>13), 1274126177);
+    return ((n ^ (n>>>16)) >>> 0) / 4294967295;
+  }
+  function toS(wx,wy,par=1){
+    return [wx - cam.x*par + W/2 + shakeX, wy - cam.y*par + H/2 + shakeY];
+  }
+
+  // ---------- Asteroiden (endloses, deterministisches Feld) ----------
+  const AST_COLORS = ['#3b434e','#414750','#37414b','#454a50','#3e4450'];
+  function makeAsteroid(x,y){
+    const r = 16 + Math.random()*38, n = 8 + (Math.random()*4|0);
+    const verts=[];
+    for(let i=0;i<n;i++){
+      const a=i/n*Math.PI*2, rr=r*(0.75+Math.random()*0.4);
+      verts.push([Math.cos(a)*rr, Math.sin(a)*rr]);
+    }
+    const cr=[]; const nc = 2 + (Math.random()*3|0);
+    for(let i=0;i<nc;i++)
+      cr.push([(Math.random()-.5)*r*0.9,(Math.random()-.5)*r*0.9, 2+Math.random()*r*0.18]);
+    return { x, y, r, verts, cr, col:AST_COLORS[Math.random()*AST_COLORS.length|0],
+      rot:Math.random()*6.28, vr:(Math.random()-.5)*.5,
+      vx:(Math.random()-.5)*12, vy:(Math.random()-.5)*12 };
+  }
+  function ensureAst(){
+    const R=1500, cell=430;
+    const cx0=Math.floor((cam.x-R)/cell), cx1=Math.floor((cam.x+R)/cell);
+    const cy0=Math.floor((cam.y-R)/cell), cy1=Math.floor((cam.y+R)/cell);
+    for(let cx=cx0; cx<=cx1; cx++) for(let cy=cy0; cy<=cy1; cy++){
+      const key = cx+','+cy;
+      if(astMap.has(key)) continue;
+      if(h2(cx*7+101, cy*13+57) < 0.36) continue;
+      const ax = cx*cell + (h2(cx+5,cy+9)-.5)*380;
+      const ay = cy*cell + (h2(cx+11,cy+3)-.5)*380;
+      const dx=ax-rocket.x, dy=ay-rocket.y;
+      if(dx*dx+dy*dy > 320*320) astMap.set(key, makeAsteroid(ax,ay));
+    }
+    for(const [key,a] of astMap)
+      if(Math.abs(a.x-cam.x)>R+500 || Math.abs(a.y-cam.y)>R+500) astMap.delete(key);
+  }
+
+  // ---------- Audio ----------
+  const audio = {ctx:null, master:null, engine:null, muted:false};
+  function initAudio(){
+    if(audio.ctx){ if(audio.ctx.state==='suspended') audio.ctx.resume(); return; }
+    const C = window.AudioContext || window.webkitAudioContext;
+    if(!C) return;
+    audio.ctx = new C();
+    audio.master = audio.ctx.createGain();
+    audio.master.gain.value = audio.muted ? 0 : 0.7;
+    audio.master.connect(audio.ctx.destination);
+  }
+  function startEngine(){
+    if(!audio.ctx) return; stopEngine(true);
+    const c=audio.ctx;
+    const o1=c.createOscillator(), o2=c.createOscillator();
+    o1.type='sawtooth'; o1.frequency.value=46;
+    o2.type='sawtooth'; o2.frequency.value=49.7;
+    const lp=c.createBiquadFilter(); lp.type='lowpass'; lp.frequency.value=240; lp.Q.value=2;
+    const g=c.createGain(); g.gain.value=0;
+    o1.connect(lp); o2.connect(lp); lp.connect(g); g.connect(audio.master);
+    o1.start(); o2.start();
+    audio.engine={o1,o2,lp,g};
+  }
+  function stopEngine(fast){
+    const e=audio.engine; if(!e) return; audio.engine=null;
+    e.g.gain.setTargetAtTime(0, audio.ctx.currentTime, fast?0.03:0.12);
+    setTimeout(()=>{ try{e.o1.stop(); e.o2.stop();}catch(_){} }, fast?120:500);
+  }
+  function engineFrame(thr){
+    const e=audio.engine; if(!e) return;
+    const t=audio.ctx.currentTime;
+    e.g.gain.setTargetAtTime(thr?0.16:0.03, t, 0.08);
+    e.lp.frequency.setTargetAtTime(thr?850:240, t, 0.1);
+    e.o1.frequency.setTargetAtTime(thr?62+Math.sin(time*31)*7:46, t, 0.05);
+    e.o2.frequency.setTargetAtTime(thr?66+Math.cos(time*27)*7:49.7, t, 0.05);
+  }
+  function beep(f,d,v){
+    if(!audio.ctx) return;
+    const c=audio.ctx, t=c.currentTime;
+    const o=c.createOscillator(); o.type='square'; o.frequency.value=f;
+    const g=c.createGain();
+    g.gain.setValueAtTime(v,t); g.gain.exponentialRampToValueAtTime(0.001,t+d);
+    o.connect(g); g.connect(audio.master); o.start(t); o.stop(t+d+0.02);
+  }
+  function boomSound(){
+    if(!audio.ctx) return;
+    const c=audio.ctx, t0=c.currentTime, dur=1.3;
+    const buf=c.createBuffer(1, c.sampleRate*dur, c.sampleRate);
+    const d=buf.getChannelData(0);
+    for(let i=0;i<d.length;i++) d[i]=(Math.random()*2-1)*Math.pow(1-i/d.length,2.2);
+    const src=c.createBufferSource(); src.buffer=buf;
+    const lp=c.createBiquadFilter(); lp.type='lowpass';
+    lp.frequency.setValueAtTime(1200,t0);
+    lp.frequency.exponentialRampToValueAtTime(60,t0+dur);
+    const g=c.createGain();
+    g.gain.setValueAtTime(0.9,t0); g.gain.exponentialRampToValueAtTime(0.001,t0+dur);
+    src.connect(lp); lp.connect(g); g.connect(audio.master); src.start(t0);
+    const o=c.createOscillator(); o.type='sine';
+    o.frequency.setValueAtTime(120,t0); o.frequency.exponentialRampToValueAtTime(30,t0+0.5);
+    const og=c.createGain();
+    og.gain.setValueAtTime(0.8,t0); og.gain.exponentialRampToValueAtTime(0.001,t0+0.6);
+    o.connect(og); og.connect(audio.master); o.start(t0); o.stop(t0+0.6);
+  }
+
+  // ---------- Aktionen ----------
+  function start(){
+    if(phase!=='ready') return;
+    initAudio();
+    phase='fly';
+    introPanel.classList.add('hidden');
+    startEngine();
+  }
+  function restart(){
+    initAudio();
+    phase='fly';
+    Object.assign(rocket,{x:0,y:0,vx:0,vy:0,a:-Math.PI/2});
+    Object.assign(cam,{x:0,y:0});
+    countdown=COUNT; flyTime=0; maxSpeed=0; distance=0;
+    particles.length=sparks.length=smoke.length=debris.length=waves.length=0;
+    flash=0; shake=0; boomT=0; boomShown=false; lastBeep=99;
+    astMap.clear();
+    boomPanel.classList.add('hidden');
+    stopEngine(true); startEngine();
+  }
+  function explode(cause){
+    if(phase!=='fly') return;
+    phase='boom'; boomT=0; flash=1; shake=32; boomShown=false;
+    causeText=cause;
+    freezeStr='T-'+Math.max(0,countdown).toFixed(1).padStart(4,'0');
+    stopEngine(true); boomSound();
+    const x=rocket.x, y=rocket.y;
+    for(let i=0;i<180;i++){
+      const a=Math.random()*6.283, sp=50+Math.pow(Math.random(),1.6)*640;
+      sparks.push({x,y,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp,life:0,
+        max:0.45+Math.random()*1.15,size:1+Math.random()*2.4,hue:18+Math.random()*32});
+    }
+    for(let i=0;i<26;i++){ // heiße Kerne-Funken
+      const a=Math.random()*6.283, sp=20+Math.random()*90;
+      sparks.push({x,y,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp,life:0,
+        max:0.3+Math.random()*0.35,size:3+Math.random()*4,hue:45+Math.random()*10});
+    }
+    for(let i=0;i<46;i++){
+      const a=Math.random()*6.283, sp=15+Math.random()*130;
+      smoke.push({x,y,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp,life:0,
+        max:1+Math.random()*1.6,size:6+Math.random()*14,grow:26+Math.random()*30});
+    }
+    const cols=['#e8e4da','#e0503a','#55606c','#5fd8e8'];
+    for(let i=0;i<14;i++){
+      const a=Math.random()*6.283, sp=60+Math.random()*330;
+      debris.push({x,y,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp,
+        rot:Math.random()*6.28, vr:(Math.random()-.5)*9, life:0,
+        max:2.2+Math.random()*1.2, s:3.5+Math.random()*6.5, shape:i%3, col:cols[i%4]});
+    }
+    waves.push({x,y,life:0,max:0.85,maxR:300});
+    waves.push({x,y,life:-0.14,max:1.05,maxR:470});
+  }
+  function fillStats(){
+    causeEl.textContent = causeText;
+    sTime.textContent  = flyTime.toFixed(1)+' s';
+    sSpeed.textContent = Math.round(maxSpeed/4)+' m/s';
+    sDist.textContent  = (distance/10).toFixed(1)+' km';
+    const card = boomPanel.querySelector('.card');
+    card.style.animation='none'; void card.offsetWidth; card.style.animation='';
+  }
+
+  // ---------- Teilchen ----------
+  function spawnExhaust(intensity=1){
+    const a=rocket.a, nx=rocket.x+Math.cos(a)*-15, ny=rocket.y+Math.sin(a)*-15;
+    const n=2+(Math.random()*2|0);
+    for(let i=0;i<n;i++){
+      const ang=a+Math.PI+(Math.random()-.5)*0.55;
+      const sp=(90+Math.random()*170)*intensity;
+      particles.push({
+        x:nx+(Math.random()-.5)*4, y:ny+(Math.random()-.5)*4,
+        vx:rocket.vx*0.15+Math.cos(ang)*sp, vy:rocket.vy*0.15+Math.sin(ang)*sp,
+        life:0, max:0.3+Math.random()*0.4, size:1.6+Math.random()*2.6
+      });
+    }
+    if(particles.length>700) particles.splice(0, particles.length-700);
+  }
+  function updateParticles(dt){
+    const dmp=Math.pow(0.3,dt);
+    for(const p of particles){ p.life+=dt; p.x+=p.vx*dt; p.y+=p.vy*dt; p.vx*=dmp; p.vy*=dmp; }
+    particles = particles.filter(p=>p.life<p.max);
+  }
+
+  // ---------- Update ----------
+  function update(dt){
+    if(phase==='fly'){
+      flyTime+=dt; countdown-=dt;
+      if(keys.left)  rocket.a -= 3.4*dt;
+      if(keys.right) rocket.a += 3.4*dt;
+      if(keys.thrust){
+        rocket.vx += Math.cos(rocket.a)*340*dt;
+        rocket.vy += Math.sin(rocket.a)*340*dt;
+        spawnExhaust();
+      }
+      const dmp=Math.pow(0.5, dt/4);
+      rocket.vx*=dmp; rocket.vy*=dmp;
+      rocket.x += rocket.vx*dt; rocket.y += rocket.vy*dt;
+      const sp=Math.hypot(rocket.vx,rocket.vy);
+      if(sp>maxSpeed) maxSpeed=sp;
+      distance += sp*dt;
+      cam.x += (rocket.x + rocket.vx*0.16 - cam.x)*Math.min(1, dt*4);
+      cam.y += (rocket.y + rocket.vy*0.16 - cam.y)*Math.min(1, dt*4);
+
+      ensureAst();
+      for(const a of astMap.values()){ a.x+=a.vx*dt; a.y+=a.vy*dt; a.rot+=a.vr*dt; }
+
+      for(const a of astMap.values()){
+        const dx=a.x-rocket.x, dy=a.y-rocket.y, rr=a.r+11;
+        if(dx*dx+dy*dy < rr*rr){ explode('Ursache: Kollision mit Asteroid'); break; }
+      }
+      if(phase==='fly' && countdown<=0)
+        explode('Ursache: Selbstzerstörung — Kernüberdruck');
+
+      const w=Math.ceil(countdown);
+      if(w!==lastBeep){ lastBeep=w; if(w>=1 && w<=5) beep(1250,0.06,0.16); }
+
+      engineFrame(keys.thrust);
+      updateParticles(dt);
+
+    } else if(phase==='ready'){
+      if(Math.random()<dt*3) spawnExhaust(0.45);
+      updateParticles(dt);
+
+    } else if(phase==='boom'){
+      boomT+=dt;
+      flash *= Math.exp(-dt*6);
+      shake *= Math.exp(-dt*3);
+      const sd=Math.pow(0.5, dt*1.2);
+      for(const p of sparks){ p.life+=dt; p.x+=p.vx*dt; p.y+=p.vy*dt; p.vx*=sd; p.vy*=sd; }
+      for(const s of smoke){ s.life+=dt; s.x+=s.vx*dt; s.y+=s.vy*dt; s.vx*=sd; s.vy*=sd; }
+      for(const d of debris){ d.life+=dt; d.x+=d.vx*dt; d.y+=d.vy*dt; d.rot+=d.vr*dt; }
+      for(const w of waves) w.life+=dt;
+      sparks=sparks.filter(p=>p.life<p.max);
+      smoke =smoke .filter(p=>p.life<p.max);
+      debris=debris.filter(p=>p.life<p.max);
+      waves =waves .filter(w=>w.life<w.max);
+      if(boomT>1.5 && !boomShown){ boomShown=true; fillStats(); boomPanel.classList.remove('hidden'); }
+    }
+  }
+
+  // ---------- Rendering ----------
+  const LAYERS=[
+    {p:0.12, c:150, s:1.2, a:0.5,  seed:7},
+    {p:0.30, c:105, s:1.8, a:0.75, seed:19},
+    {p:0.62, c:78,  s:2.4, a:1,    seed:41},
+  ];
+  function drawSky(){
+    // fernes Licht
+    let [gx,gy]=toS(2600,-1800,0.05);
+    let g=ctx.createRadialGradient(gx,gy,0,gx,gy,620);
+    g.addColorStop(0,'rgba(255,180,100,.20)');
+    g.addColorStop(0.5,'rgba(255,140,80,.06)');
+    g.addColorStop(1,'rgba(255,140,80,0)');
+    ctx.fillStyle=g; ctx.fillRect(gx-620,gy-620,1240,1240);
+
+    // Planet mit Bändern
+    let [px,py]=toS(1500,-1050,0.06); const pr=310;
+    if(px>-pr-60 && px<W+pr+60 && py>-pr-60 && py<H+pr+60){
+      g=ctx.createRadialGradient(px-pr*0.45,py-pr*0.5,pr*0.1,px,py,pr);
+      g.addColorStop(0,'#2c4a58'); g.addColorStop(0.55,'#16303c'); g.addColorStop(1,'#0a1620');
+      ctx.fillStyle=g; ctx.beginPath(); ctx.arc(px,py,pr,0,6.29); ctx.fill();
+      ctx.save(); ctx.beginPath(); ctx.arc(px,py,pr-1,0,6.29); ctx.clip();
+      ctx.fillStyle='rgba(8,18,26,.35)';
+      ctx.beginPath(); ctx.ellipse(px,py-pr*0.15,pr*1.02,26,-0.08,0,6.29); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(px,py+pr*0.35,pr*1.02,18,0.05,0,6.29); ctx.fill();
+      ctx.restore();
+      ctx.strokeStyle='rgba(130,210,230,.25)'; ctx.lineWidth=2;
+      ctx.beginPath(); ctx.arc(px,py,pr,0,6.29); ctx.stroke();
+    }
+
+    // Mond
+    let [mx,my]=toS(-1150,760,0.10); const mr=44;
+    if(mx>-mr-40 && mx<W+mr+40 && my>-mr-40 && my<H+mr+40){
+      g=ctx.createRadialGradient(mx-mr*0.35,my-mr*0.35,mr*0.1,mx,my,mr);
+      g.addColorStop(0,'#c7ced4'); g.addColorStop(1,'#5d6870');
+      ctx.fillStyle=g; ctx.beginPath(); ctx.arc(mx,my,mr,0,6.29); ctx.fill();
+      ctx.fillStyle='rgba(0,0,0,.15)';
+      ctx.beginPath(); ctx.arc(mx-8,my+6,7,0,6.29); ctx.fill();
+      ctx.beginPath(); ctx.arc(mx+12,my-9,5,0,6.29); ctx.fill();
+      ctx.beginPath(); ctx.arc(mx+5,my+16,4,0,6.29); ctx.fill();
+    }
+
+    // Parallax-Sternenfelder
+    for(const L of LAYERS){
+      const ox=cam.x*L.p+shakeX, oy=cam.y*L.p+shakeY;
+      const x0=Math.floor((ox-W/2-30)/L.c), x1=Math.floor((ox+W/2+30)/L.c);
+      const y0=Math.floor((oy-H/2-30)/L.c), y1=Math.floor((oy+H/2+30)/L.c);
+      for(let cx=x0; cx<=x1; cx++) for(let cy=y0; cy<=y1; cy++){
+        const r1=h2(cx+L.seed, cy-L.seed);
+        if(r1<0.45) continue;
+        const r2=h2(cx*5+L.seed, cy*3), r3=h2(cx*7, cy*11+L.seed);
+        const sx=cx*L.c + r2*L.c - ox + W/2;
+        const sy=cy*L.c + r3*L.c - oy + H/2;
+        const tw=0.6+0.4*Math.sin(time*(0.8+r2*2.2)+r3*6.283);
+        const sz=L.s*(0.7+r3*0.9);
+        const al=L.a*tw;
+        ctx.fillStyle = r1>0.96 ? `rgba(255,214,160,${al})` : `rgba(198,226,255,${al})`;
+        ctx.fillRect(sx,sy,sz,sz);
+        if(r1>0.965){
+          ctx.fillStyle=`rgba(255,230,190,${al*0.5})`;
+          ctx.fillRect(sx-3, sy+sz*0.25, 6+sz, 0.8);
+          ctx.fillRect(sx+sz*0.25, sy-3, 0.8, 6+sz);
+        }
+      }
+    }
+  }
+  function drawAsteroids(){
+    for(const a of astMap.values()){
+      const [sx,sy]=toS(a.x,a.y);
+      const m=a.r*1.4+20;
+      if(sx<-m||sx>W+m||sy<-m||sy>H+m) continue;
+      ctx.save(); ctx.translate(sx,sy); ctx.rotate(a.rot);
+      ctx.beginPath();
+      a.verts.forEach((v,i)=> i?ctx.lineTo(v[0],v[1]):ctx.moveTo(v[0],v[1]));
+      ctx.closePath();
+      ctx.fillStyle=a.col; ctx.fill();
+      ctx.strokeStyle='rgba(0,0,0,.35)'; ctx.lineWidth=2; ctx.stroke();
+      ctx.strokeStyle='rgba(255,255,255,.10)'; ctx.lineWidth=1; ctx.stroke();
+      ctx.fillStyle='rgba(0,0,0,.25)';
+      for(const cr of a.cr){ ctx.beginPath(); ctx.arc(cr[0],cr[1],cr[2],0,6.29); ctx.fill(); }
+      ctx.restore();
+    }
+  }
+  function drawExhaust(){
+    if(!particles.length) return;
+    ctx.save(); ctx.globalCompositeOperation='lighter';
+    for(const p of particles){
+      const t=p.life/p.max, al=1-t;
+      const [x,y]=toS(p.x,p.y);
+      ctx.fillStyle=`rgba(255,${(215-140*t)|0},${(130-120*t)|0},${al*0.85})`;
+      ctx.beginPath(); ctx.arc(x,y,p.size*(1.6-0.6*t),0,6.29); ctx.fill();
+    }
+    ctx.restore();
+  }
+  function drawRocket(){
+    const bob = phase==='ready' ? Math.sin(time*1.3)*5 : 0;
+    const wob = phase==='ready' ? Math.sin(time*0.8)*0.05 : 0;
+    const [sx,sy]=toS(rocket.x, rocket.y+bob);
+    ctx.save(); ctx.translate(sx,sy); ctx.rotate(rocket.a+wob);
+
+    let flameLen=0;
+    if(phase==='ready') flameLen = 8+Math.random()*6;
+    if(phase==='fly' && keys.thrust) flameLen = 26+Math.sin(time*42)*5+Math.random()*9;
+    if(flameLen>0){
+      ctx.globalCompositeOperation='lighter';
+      const g=ctx.createLinearGradient(-14,0,-14-flameLen,0);
+      g.addColorStop(0,'rgba(255,250,230,.95)');
+      g.addColorStop(0.4,'rgba(255,179,71,.85)');
+      g.addColorStop(1,'rgba(255,90,30,0)');
+      ctx.fillStyle=g;
+      ctx.beginPath();
+      ctx.moveTo(-13,-4.2);
+      ctx.quadraticCurveTo(-14-flameLen*0.5,-2, -14-flameLen,0);
+      ctx.quadraticCurveTo(-14-flameLen*0.5,2, -13,4.2);
+      ctx.closePath(); ctx.fill();
+      ctx.fillStyle='rgba(255,255,240,.9)';
+      ctx.beginPath(); ctx.moveTo(-13,-1.8);
+      ctx.lineTo(-14-flameLen*0.55,0); ctx.lineTo(-13,1.8);
+      ctx.closePath(); ctx.fill();
+      ctx.globalCompositeOperation='source-over';
+    }
+
+    const bg=ctx.createLinearGradient(0,-7,0,7);
+    bg.addColorStop(0,'#f6f2e9'); bg.addColorStop(0.55,'#d9d4c6'); bg.addColorStop(1,'#a9a396');
+    ctx.fillStyle=bg;
+    ctx.beginPath();
+    ctx.moveTo(19,0);
+    ctx.quadraticCurveTo(11,-6.5, 0,-6.5);
+    ctx.lineTo(-13,-6.5); ctx.lineTo(-13,6.5); ctx.lineTo(0,6.5);
+    ctx.quadraticCurveTo(11,6.5, 19,0);
+    ctx.closePath(); ctx.fill();
+    ctx.strokeStyle='rgba(0,0,0,.25)'; ctx.lineWidth=1; ctx.stroke();
+
+    ctx.fillStyle='#e0503a';
+    ctx.beginPath(); ctx.moveTo(19,0);
+    ctx.quadraticCurveTo(13.5,-5.6, 9.5,-6.2); ctx.lineTo(9.5,6.2);
+    ctx.quadraticCurveTo(13.5,5.6, 19,0); ctx.closePath(); ctx.fill();
+
+    ctx.fillStyle='#c9432f';
+    ctx.beginPath(); ctx.moveTo(-5,-6.5); ctx.lineTo(-16,-14); ctx.lineTo(-13,-6.5); ctx.closePath(); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(-5,6.5);  ctx.lineTo(-16,14);  ctx.lineTo(-13,6.5);  ctx.closePath(); ctx.fill();
+
+    ctx.fillStyle='#55606c'; ctx.fillRect(-16.5,-3.6,3.6,7.2);
+
+    ctx.beginPath(); ctx.arc(4.5,0,3.4,0,6.29);
+    ctx.fillStyle='#0d2e38'; ctx.fill();
+    ctx.strokeStyle='#5fd8e8'; ctx.lineWidth=1.6; ctx.stroke();
+    ctx.beginPath(); ctx.arc(3.7,-0.8,1,0,6.29);
+    ctx.fillStyle='rgba(255,255,255,.7)'; ctx.fill();
+    ctx.restore();
+  }
+  function drawBoomFx(){
+    if(phase!=='boom') return;
+    for(const s of smoke){
+      const t=s.life/s.max; if(t>=1) continue;
+      const [x,y]=toS(s.x,s.y);
+      ctx.fillStyle=`rgba(110,118,128,${(1-t)*0.32})`;
+      ctx.beginPath(); ctx.arc(x,y,s.size+t*s.grow,0,6.29); ctx.fill();
+    }
+    ctx.save(); ctx.globalCompositeOperation='lighter';
+    for(const p of sparks){
+      const t=p.life/p.max; if(t>=1) continue;
+      const al=1-t, [x,y]=toS(p.x,p.y);
+      ctx.fillStyle=`hsla(${p.hue},100%,${62+30*(1-t)}%,${al})`;
+      const s=Math.max(0.6, p.size*(1-t*0.6));
+      ctx.beginPath(); ctx.arc(x,y,s,0,6.29); ctx.fill();
+      const [px,py]=toS(p.x-p.vx*0.02, p.y-p.vy*0.02);
+      ctx.strokeStyle=ctx.fillStyle; ctx.lineWidth=s*0.8;
+      ctx.beginPath(); ctx.moveTo(px,py); ctx.lineTo(x,y); ctx.stroke();
+    }
+    for(const w of waves){
+      if(w.life<0) continue;
+      const t=w.life/w.max; if(t>=1) continue;
+      const [x,y]=toS(w.x,w.y);
+      const r=20+(1-Math.pow(1-t,2))*w.maxR;
+      ctx.strokeStyle=`rgba(255,${(200-80*t)|0},${(120-60*t)|0},${(1-t)*0.9})`;
+      ctx.lineWidth=3+(1-t)*9;
+      ctx.beginPath(); ctx.arc(x,y,r,0,6.29); ctx.stroke();
+    }
+    ctx.restore();
+    for(const d of debris){
+      const t=d.life/d.max; if(t>=1) continue;
+      const al = t<0.6 ? 1 : 1-(t-0.6)/0.4;
+      const [x,y]=toS(d.x,d.y);
+      ctx.save(); ctx.translate(x,y); ctx.rotate(d.rot); ctx.globalAlpha=al;
+      ctx.fillStyle=d.col;
+      if(d.shape===0) ctx.fillRect(-d.s/2,-d.s/2,d.s,d.s*0.7);
+      else if(d.shape===1){ ctx.beginPath(); ctx.moveTo(d.s/2,0);
+        ctx.lineTo(-d.s/2,-d.s/2); ctx.lineTo(-d.s/2,d.s/2); ctx.closePath(); ctx.fill(); }
+      else ctx.fillRect(-d.s/2,-d.s/4,d.s,d.s/2);
+      ctx.restore();
+    }
+  }
+  function render(){
+    ctx.clearRect(0,0,W,H);
+    shakeX=(Math.random()-.5)*shake;
+    shakeY=(Math.random()-.5)*shake;
+    drawSky();
+    drawAsteroids();
+    drawExhaust();
+    if(phase!=='boom') drawRocket();
+    drawBoomFx();
+    if(flash>0.01){
+      ctx.fillStyle=`rgba(255,244,224,${Math.min(1,flash)*0.9})`;
+      ctx.fillRect(0,0,W,H);
+    }
+  }
+
+  // ---------- HUD ----------
+  function updateHUD(){
+    let txt, cls='';
+    if(phase==='boom'){ txt='SIGNAL VERLOREN'; cls='crit'; }
+    else if(phase==='ready'){ txt='BEREIT ZUM ZÜNDEN'; cls='ready'; }
+    else if(countdown>15){ txt='SYSTEME NOMINAL'; }
+    else if(countdown>7){ txt='KERNTEMP. ERHÖHT'; cls='warn'; }
+    else { txt='KRITISCH — KERN INSTABIL'; cls='crit'; }
+    statusTxt.textContent=txt;
+    statusBox.className='status '+cls;
+    timerBox.className='timer '+
+      (phase==='fly' ? (countdown<=7?'crit':countdown<=15?'warn':'') : '');
+    timerVal.textContent = phase==='boom'
+      ? freezeStr
+      : 'T-'+Math.max(0,countdown).toFixed(1).padStart(4,'0');
+    const sp=Math.hypot(rocket.vx,rocket.vy);
+    miniEl.textContent =
+      `SPD ${String(Math.round(sp/4)).padStart(3,'0')} m/s · STRECKE ${(distance/10).toFixed(1)} km`;
+    const deg=((rocket.a*180/Math.PI)+90+360)%360|0;
+    headDeg.textContent=String(deg).padStart(3,'0')+'°';
+    headArrow.style.transform=`rotate(${rocket.a*180/Math.PI}deg)`;
+  }
+
+  // ---------- Input ----------
+  const KMAP = e=>{
+    const k=e.key;
+    if(k==='ArrowLeft' || k==='a' || k==='A') return 'left';
+    if(k==='ArrowRight'|| k==='d' || k==='D') return 'right';
+    if(k==='ArrowUp'   || k==='w' || k==='W' || k===' ') return 'thrust';
+    return null;
+  };
+  addEventListener('keydown', e=>{
+    if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown',' '].includes(e.key)) e.preventDefault();
+    if(phase==='ready'){ start(); }
+    if(e.key==='r'||e.key==='R'){ if(phase!=='ready') restart(); }
+    const k=KMAP(e); if(k) keys[k]=1;
+  });
+  addEventListener('keyup', e=>{ const k=KMAP(e); if(k) keys[k]=0; });
+
+  introPanel.addEventListener('click', start);
+  boomPanel.addEventListener('click', restart);
+  $('launchBtn').addEventListener('click', start);
+  $('againBtn').addEventListener('click', restart);
+  $('resetBtn').addEventListener('click', ()=> phase==='ready' ? start() : restart());
+
+  const soundBtn=$('soundBtn');
+  soundBtn.addEventListener('click', ()=>{
+    initAudio();
+    audio.muted=!audio.muted;
+    if(audio.master) audio.master.gain.value = audio.muted?0:0.7;
+    soundBtn.textContent = audio.muted?'Ton aus':'Ton an';
+    soundBtn.classList.toggle('off', audio.muted);
+  });
+
+  document.querySelectorAll('.touch button').forEach(b=>{
+    const k=b.dataset.k;
+    const on =e=>{ e.preventDefault(); keys[k]=1; if(phase==='ready') start(); };
+    const off=e=>{ e.preventDefault(); keys[k]=0; };
+    b.addEventListener('pointerdown',on);
+    b.addEventListener('pointerup',off);
+    b.addEventListener('pointerleave',off);
+    b.addEventListener('pointercancel',off);
+  });
+
+  // ---------- Loop ----------
+  let last=performance.now();
+  function frame(now){
+    const dt=Math.min(0.033, (now-last)/1000); last=now;
+    time+=dt;
+    update(dt);
+    render();
+    updateHUD();
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
